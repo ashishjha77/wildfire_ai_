@@ -7,8 +7,19 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
 
-  // NEW: which sidebar section is active
+  // which sidebar section is active
   const [activeTab, setActiveTab] = useState('detection')
+
+  // NEW: weather-based prediction state
+  const [weatherInputs, setWeatherInputs] = useState({
+    temperature: '',
+    humidity: '',
+    wind_speed: '',
+    rainfall: '',
+  })
+  const [predictionLoading, setPredictionLoading] = useState(false)
+  const [predictionResult, setPredictionResult] = useState(null)
+  const [predictionError, setPredictionError] = useState(null)
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -53,7 +64,72 @@ function App() {
     setResult(null)
   }
 
-  // NEW: sidebar nav items
+  // NEW: handle weather input changes
+  const handleWeatherChange = (e) => {
+    const { name, value } = e.target
+    setWeatherInputs((prev) => ({ ...prev, [name]: value }))
+  }
+
+  // NEW: call the /predict-risk endpoint with the 4 weather inputs
+  const handlePredictRisk = async () => {
+    const { temperature, humidity, wind_speed, rainfall } = weatherInputs
+
+    if (temperature === '' || humidity === '' || wind_speed === '' || rainfall === '') {
+      setPredictionError('Please fill in all four fields.')
+      return
+    }
+
+    setPredictionLoading(true)
+    setPredictionResult(null)
+    setPredictionError(null)
+
+    try {
+      const response = await fetch('http://localhost:8000/predict-risk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          temperature: parseFloat(temperature),
+          humidity: parseFloat(humidity),
+          wind_speed: parseFloat(wind_speed),
+          rainfall: parseFloat(rainfall),
+        }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok || data.success === false) {
+        setPredictionError(data.error || 'Prediction failed.')
+      } else {
+        setPredictionResult(data)
+      }
+    } catch (error) {
+      console.error("Error calling prediction API:", error)
+      setPredictionError("Failed to connect to server. Is the API running?")
+    } finally {
+      setPredictionLoading(false)
+    }
+  }
+
+  const clearWeatherForm = () => {
+    setWeatherInputs({ temperature: '', humidity: '', wind_speed: '', rainfall: '' })
+    setPredictionResult(null)
+    setPredictionError(null)
+  }
+
+  // NEW: styling helpers for risk level badge
+  const riskStyles = {
+    'Low Risk': 'bg-green-500/20 text-green-200 border-green-500/30',
+    'Medium Risk': 'bg-yellow-500/20 text-yellow-200 border-yellow-500/30',
+    'High Risk': 'bg-red-500/20 text-red-200 border-red-500/30',
+  }
+
+  const riskEmoji = {
+    'Low Risk': '🟢',
+    'Medium Risk': '🟠',
+    'High Risk': '🔴',
+  }
+
+  // sidebar nav items
   const navItems = [
     {
       id: 'prediction',
@@ -103,7 +179,7 @@ function App() {
         />
       </div>
 
-      {/* NEW: Sidebar */}
+      {/* Sidebar */}
       <aside className="relative z-10 w-60 shrink-0 bg-[#18181b]/80 backdrop-blur-xl border-r border-white/10 flex flex-col p-4">
         <div className="px-2 py-4 mb-4">
           <h2 className="text-lg font-semibold">Wildfire AI</h2>
@@ -201,20 +277,130 @@ function App() {
           </>
         )}
 
-        {/* NEW: Prediction placeholder panel */}
+        {/* Prediction panel — weather-based risk model */}
         {activeTab === 'prediction' && (
-          <div className="max-w-md w-full bg-[#18181b]/80 backdrop-blur-xl rounded-2xl shadow-2xl overflow-hidden border border-white/10 p-8 text-center">
-            <h1 className="text-2xl font-semibold mb-2">Wildfire Prediction</h1>
-            <p className="text-sm text-gray-400 mb-6">
-              Forecast wildfire risk using weather, terrain, and historical data.
-            </p>
-            <div className="p-6 rounded-xl bg-white/5 border border-white/10 text-gray-400 text-sm">
-              Prediction module coming soon. Hook this panel up to your forecasting model/API.
+          <>
+            <div className="max-w-md w-full bg-[#18181b]/80 backdrop-blur-xl rounded-2xl shadow-2xl overflow-hidden border border-white/10">
+              <div className="p-8">
+                <h1 className="text-2xl font-semibold text-center mb-2">Wildfire Risk Prediction</h1>
+                <p className="text-sm text-gray-400 text-center mb-8">
+                  Enter current weather conditions to estimate fire risk
+                </p>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-400 mb-1.5">
+                      Temperature (°C)
+                    </label>
+                    <input
+                      type="number"
+                      name="temperature"
+                      value={weatherInputs.temperature}
+                      onChange={handleWeatherChange}
+                      placeholder="e.g. 35"
+                      className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50 transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-gray-400 mb-1.5">
+                      Humidity (%)
+                    </label>
+                    <input
+                      type="number"
+                      name="humidity"
+                      value={weatherInputs.humidity}
+                      onChange={handleWeatherChange}
+                      placeholder="e.g. 20"
+                      className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50 transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-gray-400 mb-1.5">
+                      Wind Speed (km/h)
+                    </label>
+                    <input
+                      type="number"
+                      name="wind_speed"
+                      value={weatherInputs.wind_speed}
+                      onChange={handleWeatherChange}
+                      placeholder="e.g. 25"
+                      className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50 transition-colors"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-gray-400 mb-1.5">
+                      Rainfall - last 24h (mm)
+                    </label>
+                    <input
+                      type="number"
+                      name="rainfall"
+                      value={weatherInputs.rainfall}
+                      onChange={handleWeatherChange}
+                      placeholder="e.g. 0"
+                      className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50 transition-colors"
+                    />
+                  </div>
+                </div>
+
+                {predictionError && (
+                  <div className="mt-4 p-3 rounded-xl bg-gray-800 border border-gray-700 text-sm text-red-400 text-center">
+                    {predictionError}
+                  </div>
+                )}
+
+                {predictionResult && (
+                  <div className={`mt-6 p-4 rounded-xl text-center shadow-sm border ${riskStyles[predictionResult.risk_level] || 'bg-gray-800 border-gray-700'}`}>
+                    <div className="text-lg font-bold mb-1">
+                      {riskEmoji[predictionResult.risk_level] || ''} {predictionResult.risk_level?.toUpperCase()}
+                    </div>
+                    <div className="text-sm opacity-90 mb-3">
+                      Confidence: {(predictionResult.confidence * 100).toFixed(1)}%
+                    </div>
+                    {predictionResult.probabilities && (
+                      <div className="flex justify-center gap-4 text-xs opacity-80">
+                        {Object.entries(predictionResult.probabilities).map(([label, prob]) => (
+                          <span key={label}>
+                            {label}: {(prob * 100).toFixed(0)}%
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-6 flex gap-3">
+                  {predictionResult ? (
+                    <button
+                      onClick={clearWeatherForm}
+                      className="w-full py-3 px-4 bg-white/10 hover:bg-white/20 text-white font-medium rounded-xl transition-all"
+                    >
+                      Check Another
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handlePredictRisk}
+                      disabled={predictionLoading}
+                      className="w-full py-3 px-4 bg-orange-600 hover:bg-orange-500 disabled:bg-orange-600/50 text-white font-medium rounded-xl shadow-sm hover:shadow-md transition-all flex justify-center items-center"
+                    >
+                      {predictionLoading ? (
+                        <svg className="animate-spin -ml-1 mr-2 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                      ) : "Predict Risk"}
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
+            <p className="mt-8 text-sm text-gray-400/80">Powered by AI Wildfire Risk Model</p>
+          </>
         )}
 
-        {/* NEW: Prevention placeholder panel */}
+        {/* Prevention placeholder panel */}
         {activeTab === 'prevention' && (
           <div className="max-w-md w-full bg-[#18181b]/80 backdrop-blur-xl rounded-2xl shadow-2xl overflow-hidden border border-white/10 p-8 text-center">
             <h1 className="text-2xl font-semibold mb-2">Wildfire Prevention</h1>
