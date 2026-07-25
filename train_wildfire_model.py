@@ -1,5 +1,5 @@
 """
-Wildfire Risk Prediction Model - Training Script hey
+Wildfire Risk Prediction Model - Training Script 
 --------------------------------------------------
 Inputs : temperature (°C), humidity (%), wind_speed (km/h), rainfall (mm, last 24h)
 Output : risk category -> Low Risk / Medium Risk / High Risk
